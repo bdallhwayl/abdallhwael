@@ -525,6 +525,19 @@
         animation: none;
         transform: rotateY(var(--manual-rotation, 0deg));
       }
+      .project-carousel.is-grid {
+        height: auto;
+        min-height: 320px;
+        overflow: visible;
+        border: 0;
+        background: transparent;
+        perspective: none;
+        cursor: default;
+        touch-action: auto;
+      }
+      .project-carousel.is-grid::before {
+        display: none;
+      }
       .project-carousel.is-manual .project-card-face {
         animation: none;
       }
@@ -550,6 +563,15 @@
         transform-style: preserve-3d;
         transform: rotateY(0deg);
       }
+      .project-carousel.is-grid .projects-grid {
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+        inset: auto;
+        transform: none !important;
+        transform-style: flat;
+      }
       .projects-grid.is-single {
         animation: none;
       }
@@ -571,11 +593,24 @@
         transform-style: preserve-3d;
         outline-offset: 4px;
       }
+      .project-carousel.is-grid .project-card {
+        position: relative;
+        top: auto;
+        left: auto;
+        width: 100%;
+        height: 320px;
+        transform: none !important;
+        transform-style: flat;
+      }
       .project-card-face {
         width: 100%;
         height: 100%;
         overflow: hidden;
         transform-style: preserve-3d;
+      }
+      .project-carousel.is-grid .project-card-face {
+        transform: none;
+        transform-style: flat;
       }
       .project-card-shell {
         display: flex;
@@ -596,15 +631,24 @@
       }
       .project-card:hover .project-card-shell,
       .project-card:focus-within .project-card-shell {
-        transform: none;
+        transform: scale(1.055);
         border-color: rgba(225, 235, 255, 0.88);
         box-shadow:
           0 22px 44px rgba(0, 0, 0, 0.58),
           0 0 28px rgba(104, 145, 204, 0.28);
       }
-      .project-carousel:has(.project-card:hover) .projects-grid,
-      .project-carousel:has(.project-card:focus-within) .projects-grid {
+      .project-carousel.is-paused .projects-grid {
         animation-play-state: paused;
+      }
+      .project-carousel.is-grid .project-card-shell {
+        border: 1px solid var(--line);
+        border-radius: var(--radius-small);
+        background: var(--page);
+        box-shadow: var(--shadow);
+      }
+      .project-carousel.is-grid .project-card:hover .project-card-shell,
+      .project-carousel.is-grid .project-card:focus-within .project-card-shell {
+        transform: none;
       }
       .project-cover {
         display: block;
@@ -623,6 +667,10 @@
       }
       .project-card:hover .project-cover img,
       .project-card:focus-within .project-cover img {
+        transform: scale(1.035);
+      }
+      .project-carousel.is-grid .project-card:hover .project-cover img,
+      .project-carousel.is-grid .project-card:focus-within .project-cover img {
         transform: none;
       }
       .project-cover-empty {
@@ -741,47 +789,6 @@
         margin: 0;
         color: var(--muted);
         font-size: 12px;
-      }
-
-      .project-carousel.is-grid-mode {
-        height: auto;
-        min-height: 0;
-        overflow: visible;
-        padding: 18px;
-        border: 1px solid var(--line);
-        background: var(--surface);
-        perspective: none;
-        cursor: default;
-        touch-action: auto;
-        user-select: auto;
-      }
-      .project-carousel.is-grid-mode::before {
-        display: none;
-      }
-      .project-carousel.is-grid-mode .projects-grid {
-        position: relative;
-        inset: auto;
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-        gap: 18px;
-        transform: none !important;
-        transform-style: flat;
-      }
-      .project-carousel.is-grid-mode .project-card,
-      .project-carousel.is-grid-mode .projects-grid.is-single .project-card {
-        position: relative;
-        top: auto;
-        left: auto;
-        width: 100%;
-        height: 320px;
-        transform: none;
-        transform-style: flat;
-      }
-      .project-carousel.is-grid-mode .project-card-face,
-      .project-carousel.is-grid-mode .projects-grid.is-single .project-card-face {
-        transform: none;
-        transform-style: flat;
-        animation: none;
       }
 
       .contact-layout {
@@ -1061,6 +1068,10 @@
         }
         .project-card h3 {
           font-size: 12px;
+        }
+        .project-carousel.is-grid .projects-grid {
+          grid-template-columns: 1fr;
+          gap: 12px;
         }
       }
       @media (max-width: 360px) {
@@ -1525,7 +1536,6 @@
       let revealObserver = null;
       let copyToastTimer;
       let carouselPointerId = null;
-      let carouselIsHovered = false;
       let carouselPointerStartX = 0;
       let carouselRotationStart = 0;
       let carouselRotation = 0;
@@ -1533,6 +1543,8 @@
       let carouselLastMoveX = 0;
       let carouselLastMoveTime = 0;
       let carouselLastFrameTime = performance.now();
+      let carouselHovered = false;
+      let carouselFocusPaused = false;
 
       document.getElementById("year").textContent = new Date().getFullYear();
 
@@ -1746,10 +1758,6 @@
           "is-single",
           visibleProjects.length === 1,
         );
-        projectCarousel.classList.toggle(
-          "is-grid-mode",
-          activeProjectFilter !== "all",
-        );
         document.getElementById("projectCarousel").hidden =
           visibleProjects.length === 0;
         projectsEmpty.hidden = visibleProjects.length > 0;
@@ -1778,6 +1786,9 @@
         filterButton.addEventListener("click", function () {
           activeProjectFilter = filterButton.dataset.filter;
           projectCarousel.classList.remove("is-manual");
+          projectCarousel.classList.toggle("is-grid", activeProjectFilter !== "all");
+          carouselPointerId = null;
+          carouselVelocity = 0;
           projectsGrid.style.removeProperty("--manual-rotation");
           projectFilters.forEach(function (button) {
             button.setAttribute(
@@ -1792,7 +1803,6 @@
       function startCarouselDrag(event) {
         if (
           activeProjectFilter !== "all" ||
-          carouselIsHovered ||
           projectsGrid.classList.contains("is-single") ||
           event.target.closest("a, button")
         ) {
@@ -1842,7 +1852,8 @@
       function moveCarouselWithWheel(event) {
         if (
           activeProjectFilter !== "all" ||
-          carouselIsHovered ||
+          carouselHovered ||
+          carouselFocusPaused ||
           projectsGrid.classList.contains("is-single")
         ) {
           return;
@@ -1858,8 +1869,9 @@
         carouselLastFrameTime = timestamp;
 
         if (
-          !carouselIsHovered &&
           activeProjectFilter === "all" &&
+          !carouselHovered &&
+          !carouselFocusPaused &&
           carouselPointerId === null &&
           !projectsGrid.classList.contains("is-single")
         ) {
@@ -1878,17 +1890,33 @@
       projectCarousel.addEventListener("pointermove", moveCarousel);
       projectCarousel.addEventListener("pointerup", finishCarouselDrag);
       projectCarousel.addEventListener("pointercancel", finishCarouselDrag);
+      projectCarousel.addEventListener("mouseenter", function () {
+        carouselHovered = true;
+        carouselVelocity = 0;
+        projectCarousel.classList.add("is-paused");
+      });
+      projectCarousel.addEventListener("mouseleave", function () {
+        carouselHovered = false;
+        projectCarousel.classList.toggle(
+          "is-paused",
+          carouselFocusPaused,
+        );
+      });
+      projectCarousel.addEventListener("focusin", function () {
+        carouselFocusPaused = true;
+        carouselVelocity = 0;
+        projectCarousel.classList.add("is-paused");
+      });
+      projectCarousel.addEventListener("focusout", function () {
+        requestAnimationFrame(function () {
+          if (!projectCarousel.contains(document.activeElement)) {
+            carouselFocusPaused = false;
+            projectCarousel.classList.toggle("is-paused", carouselHovered);
+          }
+        });
+      });
       projectCarousel.addEventListener("wheel", moveCarouselWithWheel, {
         passive: false,
-      });
-      projectCarousel.addEventListener("pointerenter", function () {
-        carouselIsHovered = true;
-        carouselVelocity = 0;
-        projectCarousel.classList.remove("is-manual");
-        carouselPointerId = null;
-      });
-      projectCarousel.addEventListener("pointerleave", function () {
-        carouselIsHovered = false;
       });
       requestAnimationFrame(animateCarousel);
 
